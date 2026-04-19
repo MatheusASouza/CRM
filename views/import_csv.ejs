@@ -1,0 +1,22 @@
+<%- include('layout', { title: title, body: `
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Importar Leads via CSV</h5>
+        <a href="/leads" class="btn btn-secondary btn-sm">Voltar</a>
+      </div>
+      <div class="card-body">
+        <form action="/leads/import" method="post" enctype="multipart/form-data">
+          <div class="mb-3">
+            <label class="form-label">Arquivo CSV</label>
+            <input type="file" name="csv_file" accept=".csv" class="form-control" required />
+          </div>
+          <p class="text-muted small">Use as colunas <code>nome</code>, <code>telefone</code>, <code>renda</code>, <code>regiao</code>, <code>status</code> e <code>data_agendamento</code>.</p>
+          <button type="submit" class="btn btn-primary">Importar</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+` }) %>

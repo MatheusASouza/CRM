@@ -1,84 +1,69 @@
-# CRM Automation System 🚀
+# CRM Profissional com Node.js, EJS e PostgreSQL
 
+Este projeto implementa um CRM completo com autenticação, gestão de leads, importação de CSV, integração com n8n e envio de mensagens via WAHA.
 
-[![Build Status](https://travis-ci.org/joemccann/dillinger.svg?branch=master)](https://travis-ci.org/joemccann/dillinger)
+## 🚀 Tecnologias utilizadas
+- Backend: Node.js + Express
+- Renderização: EJS
+- Layout: Bootstrap 5
+- Banco de dados: PostgreSQL
+- Autenticação: express-session + bcrypt
+- Importação CSV: csv-parser
+- Integrações: n8n e WAHA
 
-Este sistema de CRM foi desenvolvido para centralizar a gestão de clientes e potencializar a produtividade através de fluxos de trabalho inteligentes integrados ao n8n. A arquitetura foca em escalabilidade e baixa latência no processamento de eventos.
+## ✅ Recursos implementados
+- Login e cadastro de usuários com senhas criptografadas
+- Painel com cards de métricas e tabela de leads
+- Dark Mode / Light Mode com seletor no topo
+- Cadastro manual de leads com agendamento
+- Importação de leads via CSV
+- Envio de WhatsApp por lead via WAHA
+- Webhook para n8n em criação/atualização de lead
+- Endereço de API protegido por token para relatórios
+- Atualização da tabela a cada 30 segundos via polling
 
-## 📋 Sumário
+## ⚙️ Configuração
+1. Crie o arquivo `.env` na raiz do projeto com base em `.env.example`.
+2. Preencha as variáveis:
 
-- Sobre o Projeto
-- Arquitetura de Integração
-- Tecnologias Utilizadas
-- Configuração e Instalação
-- Fluxos do n8n (Workflows)
-
-## 🔍 Sobre o Projeto
-
-O objetivo deste CRM não é apenas armazenar dados, mas agir sobre eles. Através de Webhooks e APIs REST, o sistema comunica-se com o n8n para automatizar tarefas repetitivas, como:
-
-- Qualificação automática de leads.
-- Sincronização de contatos com plataformas de E-mail Marketing.
-- Notificações em tempo real (Slack/Discord/WhatsApp).
-- Enriquecimento de dados via APIs externas.
-
-## 🏗 Arquitetura de Integração
-
-A comunicação segue o modelo de Event-Driven Architecture (Arquitetura Orientada a Eventos):
-
-- Trigger (Gatilho): Uma ação no CRM (ex: novo card criado) dispara um Webhook.
-- Middleware (n8n): O n8n recebe o JSON, processa a lógica de negócio e filtra os dados.
-- Action (Ação): O n8n retorna uma atualização ao CRM ou interage com serviços de terceiros.
-
-## 🛠 Tecnologias Utilizadas
-- Backend: [Inserir Tecnologia, ex: Node.js / Python]
-- Banco de Dados: [Inserir DB, ex: PostgreSQL / MongoDB]
-- Automação: n8n
-- Protocolos: REST API, Webhooks, JSON.
-
-
-For production environments...
-
-```sh
-npm install --production
-NODE_ENV=production node app
-```
-
-## 🚀 Configuração e Instalação
-- Pré-requisitos
-- Node.js v18+ (ou Docker)
-- Instância do n8n ativa (Self-hosted ou Cloud)
-
-
-## Passo a Passo
-### 1. Clone o repositório:
-```sh
-git clone https://github.com/seu-usuario/seu-crm.git
-cd seu-crm
-```
-### 2. Configuração das Variáveis de Ambiente:
-Crie um arquivo .env na raiz do projeto:
-
-```sh
+```env
 PORT=3000
-DATABASE_URL=sua_url_do_banco
-N8N_WEBHOOK_URL=https://seu-n8n.com/webhook/id-da-automacao
-API_KEY_CRM=seu_token_de_seguranca
+DATABASE_URL=postgres://usuario:senha@localhost:5432/crm_db
+SESSION_SECRET=sua_chave_secreta
+API_KEY_CRM=seu_token_api_seguro
+N8N_WEBHOOK_URL=https://seu-n8n.com/webhook/seu-webhook-id
+WAHA_API_URL=https://api.waha.io/send
+WAHA_TOKEN=seu_token_waha
 ```
 
-### 3. Instalação:
+3. Instale as dependências:
 
 ```sh
 npm install
+```
+
+4. Inicie o servidor:
+
+```sh
 npm run dev
 ```
 
-# ⚙️ Fluxos do n8n (Workflows)
-Para que o sistema funcione plenamente, você deve importar os templates de workflow localizados na pasta /n8n/workflows.
+O app será executado em `http://localhost:3000`.
 
-| Workflow | Gatilho | Ação |
-| ------ | ------ | ------ |
-| Lead Enrichment | Novo Lead | Consulta API (Clearbit/Lusha) e atualiza o CRM |
-| Slack Alert | Negócio Fechado | Envia mensagem comemorativa no canal #vendas |
-| Drip Campaign | Mudança de Status | Adiciona o contato à lista do Mailchimp/ActiveCampaign |
+## 📁 Endpoints principais
+- `/login` — Tela de login
+- `/register` — Cadastro de usuário
+- `/leads` — Painel de leads e métricas
+- `/leads/new` — Cadastro de lead manual
+- `/leads/import` — Importação de CSV
+- `/api/reports?api_key=TOKEN` — Relatório protegido para n8n
+- `/api/leads/updates` — Atualização em tempo real para polling
+
+## 🧠 Integrações
+- Sempre que um lead é criado ou o status muda, uma requisição POST é disparada para `N8N_WEBHOOK_URL`
+- O botão de cada lead chama a API do WAHA para enviar mensagem de WhatsApp
+
+## 🔧 Observações
+- O banco de dados é inicializado automaticamente na primeira vez que o app é executado.
+- O diretório `tmp/` é usado para uploads CSV e está ignorado pelo Git.
 
