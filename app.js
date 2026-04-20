@@ -1,9 +1,9 @@
 const path = require('path');
 const express = require('express');
 const session = require('express-session');
-const SQLiteStore = require('connect-sqlite3')(session);
+const PgSession = require('connect-pg-simple')(session);
 const cookieParser = require('cookie-parser');
-const { db, ensureSchema } = require('./db');
+const { userDb, ensureSchema, testConnections } = require('./db');
 const authRoutes = require('./routes/auth');
 const leadsRoutes = require('./routes/leads');
 const apiRoutes = require('./routes/api');
@@ -23,7 +23,10 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 app.use(
   session({
-    store: new SQLiteStore({ db: 'sessions.db', dir: __dirname }),
+    store: new PgSession({
+      pool: userDb,
+      tableName: 'session'
+    }),
     secret: SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
@@ -57,7 +60,8 @@ app.use((req, res) => {
   res.status(404).render('404', { title: 'Página não encontrada' });
 });
 
-ensureSchema()
+testConnections()
+  .then(() => ensureSchema())
   .then(() => {
     app.listen(PORT, () => {
       console.log(`CRM iniciado em http://localhost:${PORT}`);
@@ -67,3 +71,5 @@ ensureSchema()
     console.error('Erro ao iniciar o banco de dados:', error);
     process.exit(1);
   });
+
+module.exports = app;

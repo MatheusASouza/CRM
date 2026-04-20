@@ -1,45 +1,65 @@
-const sqlite3 = require('sqlite3').verbose();
-const fs = require('fs');
-const path = require('path');
+const { Pool } = require('pg');
 require('dotenv').config();
 
-const dbPath = path.join(__dirname, 'crm.db');
-const db = new sqlite3.Database(dbPath);
+// Conexão com o banco de dados de usuários (Novo: crm_db)
+const userPool = new Pool({
+  connectionString: process.env.DATABASE_URL_USERS,
+  ssl: { rejectUnauthorized: false }
+});
+
+// Conexão com o banco de dados de leads da Landing Page (Existente: postgre)
+const leadsPool = new Pool({
+  connectionString: process.env.DATABASE_URL_LEADS,
+  ssl: { rejectUnauthorized: false }
+});
 
 async function ensureSchema() {
-  return new Promise((resolve, reject) => {
-    db.serialize(() => {
-      db.run(`
-        CREATE TABLE IF NOT EXISTS users (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          name TEXT NOT NULL,
-          email TEXT UNIQUE NOT NULL,
-          password TEXT NOT NULL,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        );
-      `);
+  const client = await userPool.connect();
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
 
-      db.run(`
-        CREATE TABLE IF NOT EXISTS leads (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          name TEXT NOT NULL,
-          phone TEXT NOT NULL,
-          income TEXT,
-          region TEXT,
-          status TEXT DEFAULT 'Novo',
-          scheduled_at DATETIME,
-          source TEXT DEFAULT 'Manual',
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        );
-      `, (err) => {
-        if (err) reject(err);
-        else resolve();
-      });
-    });
-  });
+      CREATE TABLE IF NOT EXISTS "session" (
+        "sid" varchar NOT NULL COLLATE "default",
+        "sess" json NOT NULL,
+        "expire" timestamp(6) NOT NULL
+      ) WITH (OIDS=FALSE);
+
+      DO $$ 
+      BEGIN 
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'session_pkey') THEN
+          ALTER TABLE "session" ADD CONSTRAINT "session_pkey" PRIMARY KEY ("sid") NOT DEFERRABLE INITIALLY IMMEDIATE;
+        END IF;
+      END $$;
+    `);
+  } finally {
+    client.release();
+  }
+}
+
+async function testConnections() {
+  try {
+    // Testa banco de usuários
+    await userPool.query('SELECT NOW()');
+    console.log('✅ Conexão com crm_db (Usuários) estabelecida.');
+    
+    // Testa banco de leads da Landing Page
+    await leadsPool.query('SELECT NOW()');
+    console.log('✅ Conexão com postgre (Leads) estabelecida.');
+  } catch (err) {
+    throw new Error(`Falha crítica na conexão com os bancos: ${err.message}`);
+  }
 }
 
 module.exports = {
-  db,
-  ensureSchema
+  userDb: userPool,
+  leadsDb: leadsPool,
+  ensureSchema,
+  testConnections
 };

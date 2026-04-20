@@ -1,6 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
-const { db } = require('../db');
+const { userDb: db } = require('../db');
 const router = express.Router();
 
 router.get('/login', (req, res) => {
@@ -14,35 +14,30 @@ router.post('/login', (req, res) => {
     return res.redirect('/login');
   }
 
-  db.get('SELECT id, name, email, password FROM users WHERE email = ?', [email], (err, user) => {
-    if (err) {
+  db.query('SELECT id, name, email, password FROM users WHERE email = $1', [email])
+    .then(result => {
+      const user = result.rows[0];
+      if (!user) {
+        req.session.alerts = [{ type: 'danger', message: 'Usuário não cadastrado no sistema.' }];
+        return res.redirect('/login');
+      }
+
+      bcrypt.compare(password, user.password, (err, match) => {
+        if (err || !match) {
+          req.session.alerts = [{ type: 'danger', message: 'Senha incorreta. Tente novamente.' }];
+          return res.redirect('/login');
+        }
+
+        req.session.user = { id: user.id, name: user.name, email: user.email };
+        req.session.alerts = [{ type: 'success', message: 'Bem-vindo ao CRM!' }];
+        return res.redirect('/leads');
+      });
+    })
+    .catch(err => {
       console.error(err);
-      req.session.alerts = [{ type: 'danger', message: 'Erro interno.' }];
-      return res.redirect('/login');
-    }
-
-    if (!user) {
-      req.session.alerts = [{ type: 'danger', message: 'Credenciais inválidas.' }];
-      return res.redirect('/login');
-    }
-
-    bcrypt.compare(password, user.password, (err, match) => {
-      if (err) {
-        console.error(err);
-        req.session.alerts = [{ type: 'danger', message: 'Erro interno.' }];
-        return res.redirect('/login');
-      }
-
-      if (!match) {
-        req.session.alerts = [{ type: 'danger', message: 'Credenciais inválidas.' }];
-        return res.redirect('/login');
-      }
-
-      req.session.user = { id: user.id, name: user.name, email: user.email };
-      req.session.alerts = [{ type: 'success', message: 'Login realizado com sucesso.' }];
-      return res.redirect('/leads');
+      req.session.alerts = [{ type: 'danger', message: 'Erro na conexão com o banco de dados.' }];
+      res.redirect('/login');
     });
-  });
 });
 
 router.get('/register', (req, res) => {
@@ -56,41 +51,31 @@ router.post('/register', (req, res) => {
     return res.redirect('/register');
   }
 
-  db.get('SELECT id FROM users WHERE email = ?', [email], (err, existing) => {
-    if (err) {
-      console.error(err);
-      req.session.alerts = [{ type: 'danger', message: 'Erro interno.' }];
-      return res.redirect('/register');
-    }
-
-    if (existing) {
-      req.session.alerts = [{ type: 'warning', message: 'Este e-mail já está cadastrado.' }];
-      return res.redirect('/register');
-    }
-
-    bcrypt.hash(password, 10, (err, hash) => {
-      if (err) {
-        console.error(err);
-        req.session.alerts = [{ type: 'danger', message: 'Erro interno.' }];
+  db.query('SELECT id FROM users WHERE email = $1', [email])
+    .then(result => {
+      if (result.rows.length > 0) {
+        req.session.alerts = [{ type: 'warning', message: 'Este usuário já possui cadastro.' }];
         return res.redirect('/register');
       }
 
-      db.run(
-        'INSERT INTO users (name, email, password) VALUES (?, ?, ?)',
-        [name, email, hash],
-        function(err) {
-          if (err) {
-            console.error(err);
-            req.session.alerts = [{ type: 'danger', message: 'Erro interno.' }];
-            return res.redirect('/register');
-          }
-
-          req.session.alerts = [{ type: 'success', message: 'Cadastro realizado com sucesso. Faça login para continuar.' }];
-          return res.redirect('/login');
+      bcrypt.hash(password, 10, (err, hash) => {
+        if (err) {
+          req.session.alerts = [{ type: 'danger', message: 'Erro ao processar senha.' }];
+          return res.redirect('/register');
         }
-      );
+
+        db.query('INSERT INTO users (name, email, password) VALUES ($1, $2, $3)', [name, email, hash])
+          .then(() => {
+            req.session.alerts = [{ type: 'success', message: 'Cadastro realizado com sucesso! Faça login.' }];
+            res.redirect('/login');
+          })
+          .catch(err => {
+            console.error(err);
+            req.session.alerts = [{ type: 'danger', message: 'Erro ao salvar usuário.' }];
+            res.redirect('/register');
+          });
+      });
     });
-  });
 });
 
 router.post('/logout', (req, res) => {

@@ -3,7 +3,7 @@ const multer = require('multer');
 const csvParser = require('csv-parser');
 const fs = require('fs');
 const path = require('path');
-const { db } = require('../db');
+const { leadsDb: db } = require('../db');
 const { isAuthenticated } = require('../middleware/auth');
 
 const router = express.Router();
@@ -48,80 +48,53 @@ const sendWahaMessage = async (lead) => {
   }
 };
 
-function getDashboardData(callback) {
-  db.get('SELECT COUNT(*) AS count FROM leads', (err, totalRow) => {
-    if (err) return callback(err);
-    const total = Number(totalRow.count || 0);
+async function getDashboardData() {
+  const total = await db.query('SELECT COUNT(*) FROM leads');
+  const pending = await db.query("SELECT COUNT(*) FROM leads WHERE status != 'Fechado'");
+  const today = await db.query("SELECT COUNT(*) FROM leads WHERE scheduled_at::date = CURRENT_DATE");
+  const leads = await db.query('SELECT * FROM leads ORDER BY created_at DESC LIMIT 20');
 
-    db.get("SELECT COUNT(*) AS count FROM leads WHERE status != 'Fechado'", (err, pendingRow) => {
-      if (err) return callback(err);
-      const pending = Number(pendingRow.count || 0);
-
-      db.get("SELECT COUNT(*) AS count FROM leads WHERE DATE(scheduled_at) = DATE('now')", (err, todayRow) => {
-        if (err) return callback(err);
-        const today = Number(todayRow.count || 0);
-
-        db.all('SELECT * FROM leads ORDER BY created_at DESC LIMIT 20', (err, leads) => {
-          if (err) return callback(err);
-          callback(null, {
-            total,
-            pending,
-            today,
-            leads
-          });
-        });
-      });
-    });
-  });
+  return {
+    total: parseInt(total.rows[0].count),
+    pending: parseInt(pending.rows[0].count),
+    today: parseInt(today.rows[0].count),
+    leads: leads.rows
+  };
 }
 
 router.get('/leads', isAuthenticated, (req, res) => {
-  getDashboardData((err, dashboard) => {
-    if (err) {
+  getDashboardData()
+    .then(dashboard => {
+      res.render('dashboard', { title: 'Leads', summary: dashboard });
+    })
+    .catch(err => {
       console.error(err);
-      req.session.alerts = [{ type: 'danger', message: 'Erro ao carregar dados.' }];
-      return res.redirect('/login');
-    }
-    res.render('dashboard', {
-      title: 'Leads',
-      summary: dashboard
+      res.redirect('/login');
     });
-  });
 });
 
 router.get('/leads/new', isAuthenticated, (req, res) => {
   res.render('lead_form', { title: 'Novo Lead' });
 });
 
-router.post('/leads/new', isAuthenticated, (req, res) => {
+router.post('/leads/new', isAuthenticated, async (req, res) => {
   const { name, phone, income, region, status, scheduled_at } = req.body;
-  db.run(
-    'INSERT INTO leads (name, phone, income, region, status, scheduled_at, source) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [name, phone, income, region, status || 'Novo', scheduled_at || null, 'Manual'],
-    function(err) {
-      if (err) {
-        console.error(err);
-        req.session.alerts = [{ type: 'danger', message: 'Erro ao criar lead.' }];
-        return res.redirect('/leads/new');
-      }
+  try {
+    const result = await db.query(
+      'INSERT INTO leads (name, phone, income, region, status, scheduled_at, source) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
+      [name, phone, income, region, status || 'Novo', scheduled_at || null, 'Manual']
+    );
 
-      const lead = {
-        id: this.lastID,
-        name,
-        phone,
-        income,
-        region,
-        status: status || 'Novo',
-        scheduled_at: scheduled_at || null,
-        source: 'Manual',
-        created_at: new Date().toISOString()
-      };
-
-      sendN8nWebhook({ event: 'lead_created', lead });
-      req.session.alerts = [{ type: 'success', message: 'Lead criado com sucesso.' }];
-      res.redirect('/leads');
-    }
-  );
+    const lead = result.rows[0];
+    sendN8nWebhook({ event: 'lead_created', lead });
+    
+    req.session.alerts = [{ type: 'success', message: 'Lead criado com sucesso.' }];
+    res.redirect('/leads');
+  } catch (err) {
+    console.error('Erro ao inserir lead:', err);
+    req.session.alerts = [{ type: 'danger', message: 'Erro ao salvar lead no banco de dados.' }];
+    res.redirect('/leads/new');
+  }
 });
 
 router.get('/leads/import', isAuthenticated, (req, res) => {
@@ -153,8 +126,8 @@ router.post('/leads/import', isAuthenticated, upload.single('csv_file'), (req, r
       }
 
       rows.forEach((row) => {
-        db.run(
-          'INSERT INTO leads (name, phone, income, region, status, scheduled_at, source) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        db.query(
+          'INSERT INTO leads (name, phone, income, region, status, scheduled_at, source) VALUES ($1, $2, $3, $4, $5, $6, $7)',
           [
             row.nome || row.name,
             row.telefone || row.phone,
@@ -185,13 +158,14 @@ router.post('/leads/import', isAuthenticated, upload.single('csv_file'), (req, r
 
 router.post('/leads/:id/send-whatsapp', isAuthenticated, (req, res) => {
   const { id } = req.params;
-  db.get('SELECT * FROM leads WHERE id = ?', [id], (err, lead) => {
+  db.query('SELECT * FROM leads WHERE id = $1', [id], (err, result) => {
     if (err) {
       console.error(err);
       req.session.alerts = [{ type: 'danger', message: 'Erro interno.' }];
       return res.redirect('/leads');
     }
 
+    const lead = result.rows[0];
     if (!lead) {
       req.session.alerts = [{ type: 'danger', message: 'Lead não encontrado.' }];
       return res.redirect('/leads');
@@ -212,25 +186,26 @@ router.post('/leads/:id/send-whatsapp', isAuthenticated, (req, res) => {
 router.post('/leads/:id/status', isAuthenticated, (req, res) => {
   const { id } = req.params;
   const { status } = req.body;
-  db.run('UPDATE leads SET status = ? WHERE id = ?', [status, id], function(err) {
+  db.query('UPDATE leads SET status = $1 WHERE id = $2', [status, id], (err, result) => {
     if (err) {
       console.error(err);
       req.session.alerts = [{ type: 'danger', message: 'Erro interno.' }];
       return res.redirect('/leads');
     }
 
-    if (this.changes === 0) {
+    if (result.rowCount === 0) {
       req.session.alerts = [{ type: 'danger', message: 'Lead não encontrado.' }];
       return res.redirect('/leads');
     }
 
-    db.get('SELECT * FROM leads WHERE id = ?', [id], (err, lead) => {
+    db.query('SELECT * FROM leads WHERE id = $1', [id], (err, result) => {
       if (err) {
         console.error(err);
         req.session.alerts = [{ type: 'success', message: 'Status atualizado com sucesso.' }];
         return res.redirect('/leads');
       }
 
+      const lead = result.rows[0];
       sendN8nWebhook({ event: 'status_changed', lead });
       req.session.alerts = [{ type: 'success', message: 'Status atualizado com sucesso.' }];
       res.redirect('/leads');
