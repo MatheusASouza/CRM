@@ -7,7 +7,7 @@ const { leadsDb: db } = require('../db');
 const { isAuthenticated } = require('../middleware/auth');
 
 const router = express.Router();
-const upload = multer({ dest: path.join(__dirname, '..', 'tmp') });
+const upload = multer({ dest: '/tmp' });
 
 const sendN8nWebhook = async (payload) => {
   if (!process.env.N8N_WEBHOOK_URL) {
