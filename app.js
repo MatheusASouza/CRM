@@ -60,16 +60,11 @@ app.use((req, res) => {
   res.status(404).render('404', { title: 'Página não encontrada' });
 });
 
-testConnections()
-  .then(() => ensureSchema())
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`CRM iniciado em http://localhost:${PORT}`);
-    });
-  })
-  .catch((error) => {
-    console.error('Erro ao iniciar o banco de dados:', error);
-    process.exit(1);
+// No Vercel, o app.listen não é necessário para o deploy, mas útil localmente
+if (process.env.NODE_ENV !== 'production') {
+  testConnections().then(() => ensureSchema()).then(() => {
+    app.listen(PORT, () => console.log(`Local: http://localhost:${PORT}`));
   });
+}
 
 module.exports = app;

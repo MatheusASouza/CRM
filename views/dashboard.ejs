@@ -1,10 +1,9 @@
-<%- include('layout', { title: title, body: `
 <div class="row mb-4">
   <div class="col-12 col-lg-4 mb-3">
     <div class="card border-primary h-100">
       <div class="card-body">
         <h6 class="card-subtitle mb-2 text-muted">Total de Leads</h6>
-        <h2 id="totalLeads" class="card-title">${summary.total}</h2>
+        <h2 id="totalLeads" class="card-title"><%= summary.total %></h2>
       </div>
     </div>
   </div>
@@ -12,7 +11,7 @@
     <div class="card border-success h-100">
       <div class="card-body">
         <h6 class="card-subtitle mb-2 text-muted">Agendamentos Hoje</h6>
-        <h2 id="todayAppointments" class="card-title">${summary.today}</h2>
+        <h2 id="todayAppointments" class="card-title"><%= summary.today %></h2>
       </div>
     </div>
   </div>
@@ -20,7 +19,7 @@
     <div class="card border-warning h-100">
       <div class="card-body">
         <h6 class="card-subtitle mb-2 text-muted">Leads Pendentes</h6>
-        <h2 id="pendingLeads" class="card-title">${summary.pending}</h2>
+        <h2 id="pendingLeads" class="card-title"><%= summary.pending %></h2>
       </div>
     </div>
   </div>
@@ -48,27 +47,25 @@
         </tr>
       </thead>
       <tbody id="leadsTableBody">
-        ${summary.leads
-          .map((lead) => {
-            return `<tr>
-              <td>${lead.name}</td>
-              <td>${lead.phone}</td>
-              <td>${lead.income || '-'}</td>
-              <td>${lead.region || '-'}</td>
-              <td>${lead.status}</td>
-              <td>${new Date(lead.created_at).toLocaleString('pt-BR')}</td>
+        <% summary.leads.forEach((lead) => { %>
+            <tr>
+              <td><%= lead.name %></td>
+              <td><%= lead.phone %></td>
+              <td><%= lead.income || '-' %></td>
+              <td><%= lead.region || '-' %></td>
+              <td><%= lead.status %></td>
+              <td><%= new Date(lead.created_at).toLocaleString('pt-BR') %></td>
               <td class="d-flex gap-1">
-                <form action="/leads/${lead.id}/send-whatsapp" method="post" class="m-0">
+                <form action="/leads/<%= lead.id %>/send-whatsapp" method="post" class="m-0">
                   <button type="submit" class="btn btn-sm btn-success">Enviar WhatsApp</button>
                 </form>
-                <form action="/leads/${lead.id}/status" method="post" class="m-0">
+                <form action="/leads/<%= lead.id %>/status" method="post" class="m-0">
                   <input type="hidden" name="status" value="Fechado" />
                   <button type="submit" class="btn btn-sm btn-outline-secondary">Fechar</button>
                 </form>
               </td>
-            </tr>`;
-          })
-          .join('')}
+            </tr>
+        <% }) %>
       </tbody>
     </table>
   </div>
@@ -83,4 +80,3 @@
     <a href="/leads/import" class="btn btn-outline-primary">Importar CSV</a>
   </div>
 </div>
-` }) %>
